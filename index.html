@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dog Training Treat Timer</title>
+<style>
+  :root{
+    --bg:#0b1220; --card:#111a2e; --muted:#7b86a8; --text:#e9eefc; --accent:#6ee7b7; --accent-2:#60a5fa; --warn:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(180deg,#0b1220,#0e172d);color:var(--text);font:16px/1.45 system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial}
+  .wrap{max-width:950px;margin:0 auto;padding:24px}
+  h1{margin:.2rem 0 1rem;font-size:1.6rem}
+  .grid{display:grid;gap:16px}
+  @media(min-width:900px){.grid{grid-template-columns:1.1fr .9fr}}
+  .card{background:rgba(17,26,46,.8);border:1px solid rgba(255,255,255,.06);border-radius:14px;padding:16px 16px 18px;backdrop-filter: blur(6px)}
+  fieldset{border:0;padding:0;margin:0}
+  .row{display:grid;grid-template-columns:1fr 140px;gap:10px;align-items:center;margin:10px 0}
+  label{color:var(--muted);font-size:.95rem}
+  input[type=number], select, input[type=text]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0d1530;color:var(--text)}
+  input[type=checkbox]{transform:scale(1.1);margin-right:8px;vertical-align:middle}
+  .hint{color:var(--muted);font-size:.85rem;margin-top:6px}
+  .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+  button{padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#152041;color:var(--text);cursor:pointer}
+  button.primary{background:linear-gradient(180deg,#1f3a75,#0f2a67);border-color:#3b82f6}
+  button.success{background:linear-gradient(180deg,#0f5132,#0a3e26);border-color:#10b981}
+  button.warn{background:linear-gradient(180deg,#7a4a03,#5d3902);border-color:#f59e0b}
+  button.danger{background:linear-gradient(180deg,#5b1520,#3d0e16);border-color:#ef4444}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .timer{display:grid;place-items:center;min-height:260px;position:relative}
+  .big{font-size:4.4rem;letter-spacing:1px}
+  .sub{color:var(--muted);margin-top:6px}
+  .pill{display:inline-block;font-variant-numeric:tabular-nums;background:#13224c;border:1px solid rgba(255,255,255,.12);padding:4px 8px;border-radius:999px;margin:2px 4px 0 0}
+  .ring{width:180px;height:180px;border-radius:50%;background:conic-gradient(var(--accent) 0deg, var(--accent) var(--deg,0deg), rgba(255,255,255,.06) 0deg);display:grid;place-items:center;position:relative}
+  .ring::after{content:"";position:absolute;inset:10px;border-radius:50%;background:radial-gradient(120px circle at 50% 50%, #0e1733, #0b1220)}
+  .ring .value{position:relative;z-index:1;font-size:2.2rem}
+  .log{max-height:340px;overflow:auto;border-radius:10px;border:1px solid rgba(255,255,255,.08)}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+  th{position:sticky;top:0;background:#101832;text-align:left;color:#b9c3e5}
+  .footer{margin-top:12px;color:var(--muted);font-size:.85rem}
+  .toggle{display:flex;align-items:center;margin:8px 0}
+  .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;background:#0c1734;border:1px solid rgba(255,255,255,.16);padding:1px 6px;border-radius:6px}
+  a{color:var(--accent-2);text-decoration:none}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Dog Treat Timer</h1>
+    <div class="grid">
+      <!-- LEFT: Controls -->
+      <section class="card">
+        <form id="cfg">
+          <fieldset>
+            <div class="row">
+              <label for="initial">Initial interval (sec)</label>
+              <input id="initial" name="initial" type="number" min="1" step="1" value="10" />
+            </div>
+            <div class="row">
+              <label for="increment">Increment per treat (sec)</label>
+              <input id="increment" name="increment" type="number" min="0" step="1" value="5" />
+            </div>
+            <div class="row">
+              <label for="maxInterval">Max interval cap (sec)</label>
+              <input id="maxInterval" name="maxInterval" type="number" min="1" step="1" value="120" />
+            </div>
+            <div class="row">
+              <label for="sessionTreats">Session target treats</label>
+              <input id="sessionTreats" name="sessionTreats" type="number" min="1" step="1" value="20" />
+            </div>
+            <div class="row">
+              <label for="warmup">Warm-up delay before first tick (sec)</label>
+              <input id="warmup" name="warmup" type="number" min="0" step="1" value="0" />
+            </div>
+
+            <div class="row">
+              <label for="mode">Schedule mode</label>
+              <select id="mode" name="mode">
+                <option value="linear">Linear (always increases)</option>
+                <option value="variable">Variable (may decrease)</option>
+              </select>
+            </div>
+
+            <div id="variableBlock" class="card" style="margin:12px 0; display:none;">
+              <div class="row">
+                <label for="variability">Variability ± (%)</label>
+                <input id="variability" name="variability" type="number" min="0" max="90" step="5" value="40" />
+              </div>
+              <div class="row">
+                <label for="decreaseChance">Chance to decrease next gap (%)</label>
+                <input id="decreaseChance" name="decreaseChance" type="number" min="0" max="100" step="5" value="35" />
+              </div>
+              <div class="row">
+                <label for="decreaseAmount">Decrease amount if triggered (%)</label>
+                <input id="decreaseAmount" name="decreaseAmount" type="number" min="1" max="90" step="1" value="25" />
+              </div>
+              <p class="hint">Variable mode still trends longer over time, but randomizes each gap and sometimes shortens it to keep your dog engaged.</p>
+            </div>
+
+            <div class="toggle">
+              <input id="sound" name="sound" type="checkbox" checked />
+              <label for="sound">Play a short beep on treat</label>
+            </div>
+            <div class="toggle">
+              <input id="notify" name="notify" type="checkbox" />
+              <label for="notify">Desktop notification (asks permission)</label>
+            </div>
+            <div class="toggle">
+              <input id="vibrate" name="vibrate" type="checkbox" />
+              <label for="vibrate">Vibrate on mobile (short)</label>
+            </div>
+          </fieldset>
+
+          <div class="btns">
+            <button type="button" id="start" class="primary">Start</button>
+            <button type="button" id="pause" disabled>Pause</button>
+            <button type="button" id="resume" disabled>Resume</button>
+            <button type="button" id="reset" class="danger" disabled>Reset</button>
+            <button type="button" id="treatNow" class="success" disabled>Treat now</button>
+            <button type="button" id="skip" class="warn" disabled>Skip interval</button>
+          </div>
+          <p class="hint">Shortcuts: <span class="kbd">Space</span> pause/resume • <span class="kbd">T</span> treat now</p>
+        </form>
+      </section>
+
+      <!-- RIGHT: Live -->
+      <section class="card">
+        <div class="timer">
+          <div class="ring" id="ring" style="--deg:0deg;">
+            <div class="value" id="countdown">00:00</div>
+          </div>
+          <div class="sub">
+            Next treat in <span id="nextIn" class="pill">—</span>
+            • Interval <span id="nowInterval" class="pill">—</span>
+            • Given <span id="given" class="pill">0</span>/<span id="target" class="pill">0</span>
+          </div>
+        </div>
+
+        <div class="log">
+          <table>
+            <thead><tr><th>#</th><th>When</th><th>Interval (s)</th><th>Mode</th></tr></thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+        <div class="footer">
+          Pro tip: pair this with “reward quiet” sessions. Use shorter caps for difficult contexts and raise the cap as your dog succeeds.
+        </div>
+      </section>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // DOM
+  const els = {
+    initial:     document.getElementById('initial'),
+    increment:   document.getElementById('increment'),
+    maxInterval: document.getElementById('maxInterval'),
+    sessionTreats: document.getElementById('sessionTreats'),
+    warmup:      document.getElementById('warmup'),
+    mode:        document.getElementById('mode'),
+    variability: document.getElementById('variability'),
+    decreaseChance: document.getElementById('decreaseChance'),
+    decreaseAmount: document.getElementById('decreaseAmount'),
+    variableBlock: document.getElementById('variableBlock'),
+    sound:       document.getElementById('sound'),
+    notify:      document.getElementById('notify'),
+    vibrate:     document.getElementById('vibrate'),
+    start:       document.getElementById('start'),
+    pause:       document.getElementById('pause'),
+    resume:      document.getElementById('resume'),
+    reset:       document.getElementById('reset'),
+    treatNow:    document.getElementById('treatNow'),
+    skip:        document.getElementById('skip'),
+    countdown:   document.getElementById('countdown'),
+    nextIn:      document.getElementById('nextIn'),
+    nowInterval: document.getElementById('nowInterval'),
+    given:       document.getElementById('given'),
+    target:      document.getElementById('target'),
+    ring:        document.getElementById('ring'),
+    logBody:     document.getElementById('logBody'),
+  };
+
+  // Local storage for defaults
+  const LS_KEY = 'dog-treat-timer:v1';
+  function loadCfg(){
+    try{
+      const raw = localStorage.getItem(LS_KEY);
+      if(!raw) return;
+      const cfg = JSON.parse(raw);
+      for(const [k,v] of Object.entries(cfg)){
+        if(els[k]){
+          if(els[k].type === 'checkbox') els[k].checked = !!v;
+          else els[k].value = v;
+        }
+      }
+      toggleVariableUI();
+    }catch(_){}
+  }
+  function saveCfg(){
+    const cfg = {
+      initial: +els.initial.value,
+      increment: +els.increment.value,
+      maxInterval: +els.maxInterval.value,
+      sessionTreats: +els.sessionTreats.value,
+      warmup: +els.warmup.value,
+      mode: els.mode.value,
+      variability: +els.variability.value,
+      decreaseChance: +els.decreaseChance.value,
+      decreaseAmount: +els.decreaseAmount.value,
+      sound: els.sound.checked,
+      notify: els.notify.checked,
+      vibrate: els.vibrate.checked,
+    };
+    localStorage.setItem(LS_KEY, JSON.stringify(cfg));
+  }
+
+  // Audio ping (Web Audio API)
+  let audioCtx = null;
+  function beep(){
+    if(!els.sound.checked) return;
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880; // A5
+      gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.3, audioCtx.currentTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.16);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.18);
+    }catch(_){}
+  }
+
+  // Notifications
+  async function ensureNotify(){
+    if(!els.notify.checked) return false;
+    if(!("Notification" in window)) return false;
+    if(Notification.permission === "granted") return true;
+    const res = await Notification.requestPermission();
+    return res === "granted";
+  }
+  function showNote(title, body){
+    if(!els.notify.checked || !("Notification" in window)) return;
+    try{ new Notification(title, { body }); }catch(_){}
+  }
+
+  // Vibration
+  function vib(ms=50){
+    if(els.vibrate.checked && navigator.vibrate) navigator.vibrate(ms);
+  }
+
+  // Core state
+  let timer = {
+    running:false,
+    paused:false,
+    startTs:0,
+    dueTs:0,
+    currentInterval:0,
+    given:0,
+    target:0,
+    tickHandle:0,
+    lastFrame:0,
+  };
+
+  // Helpers
+  function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
+  function fmt(sec){
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s/60);
+    const r = s % 60;
+    return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+  }
+  function ringProgress(msLeft, msTotal){
+    const frac = clamp(1 - (msLeft / msTotal), 0, 1);
+    const deg = Math.floor(frac * 360);
+    els.ring.style.setProperty('--deg', deg + 'deg');
+  }
+
+  function nextIntervalLinear(cfg, current){
+    const incd = clamp(current + cfg.increment, 1, cfg.maxInterval);
+    return incd;
+  }
+  function nextIntervalVariable(cfg, current){
+    // Start from the linear drift upward
+    let base = nextIntervalLinear(cfg, current);
+    // Apply symmetric jitter ± variability%
+    const v = clamp(cfg.variability, 0, 90) / 100;
+    const jitter = (Math.random()*2*v - v); // [-v, +v]
+    base = base * (1 + jitter);
+
+    // Occasionally force a decrease
+    const chance = clamp(cfg.decreaseChance, 0, 100);
+    if(Math.random()*100 < chance){
+      const cut = clamp(cfg.decreaseAmount, 1, 90) / 100;
+      base = base * (1 - cut);
+    }
+    // Respect absolute bounds: never below initial/2 (soft floor), never above max
+    const softFloor = Math.max(1, Math.floor(cfg.initial / 2));
+    return clamp(Math.round(base), softFloor, cfg.maxInterval);
+  }
+
+  function computeNextInterval(cfg, current){
+    if(cfg.mode === 'variable') return nextIntervalVariable(cfg, current);
+    return nextIntervalLinear(cfg, current);
+  }
+
+  // Logging
+  function logTreat(n, interval, mode){
+    const tr = document.createElement('tr');
+    const when = new Date().toLocaleTimeString();
+    tr.innerHTML = `<td>${n}</td><td>${when}</td><td>${interval}</td><td>${mode}</td>`;
+    els.logBody.prepend(tr);
+  }
+
+  // UI state control
+  function setControls(running, paused){
+    els.start.disabled = running;
+    els.pause.disabled = !running || paused;
+    els.resume.disabled = !running || !paused;
+    els.reset.disabled = !running;
+    els.treatNow.disabled = !running;
+    els.skip.disabled = !running;
+    const formElems = document.querySelectorAll('#cfg input, #cfg select');
+    formElems.forEach(el => {
+      if(['start','pause','resume','reset','treatNow','skip'].includes(el.id)) return;
+      el.disabled = running; // lock config during a session
+    });
+  }
+
+  function toggleVariableUI(){
+    els.variableBlock.style.display = (els.mode.value === 'variable') ? 'block' : 'none';
+  }
+
+  // Session control
+  function grabCfg(){
+    const cfg = {
+      initial: Math.max(1, Math.floor(+els.initial.value || 10)),
+      increment: Math.max(0, Math.floor(+els.increment.value || 0)),
+      maxInterval: Math.max(1, Math.floor(+els.maxInterval.value || 60)),
+      sessionTreats: Math.max(1, Math.floor(+els.sessionTreats.value || 20)),
+      warmup: Math.max(0, Math.floor(+els.warmup.value || 0)),
+      mode: els.mode.value,
+      variability: Math.max(0, Math.floor(+els.variability.value || 40)),
+      decreaseChance: Math.max(0, Math.floor(+els.decreaseChance.value || 35)),
+      decreaseAmount: Math.max(1, Math.floor(+els.decreaseAmount.value || 25)),
+    };
+    saveCfg();
+    return cfg;
+  }
+
+  async function start(){
+    const cfg = grabCfg();
+    await ensureNotify();
+
+    timer.running = true;
+    timer.paused = false;
+    timer.given = 0;
+    timer.target = cfg.sessionTreats;
+    timer.currentInterval = cfg.initial;
+    els.target.textContent = String(cfg.sessionTreats);
+    els.given.textContent = '0';
+    els.nowInterval.textContent = String(timer.currentInterval);
+    els.countdown.textContent = fmt(timer.currentInterval);
+    els.nextIn.textContent = fmt(timer.currentInterval);
+    ringProgress(timer.currentInterval*1000, timer.currentInterval*1000);
+    setControls(true, false);
+
+    // Clear log for a fresh session (comment out if you want to keep history)
+    // els.logBody.innerHTML = '';
+
+    // Optional warmup before first countdown
+    const firstDelay = (cfg.warmup > 0) ? cfg.warmup : timer.currentInterval;
+    scheduleNext(firstDelay);
+  }
+
+  function scheduleNext(sec){
+    const now = performance.now();
+    const totalMs = sec * 1000;
+    timer.startTs = now;
+    timer.dueTs = now + totalMs;
+    cancelAnimationFrame(timer.tickHandle);
+    tick(totalMs);
+  }
+
+  function tick(totalMs){
+    timer.tickHandle = requestAnimationFrame(() => {
+      if(timer.paused) return tick(totalMs);
+      const now = performance.now();
+      let msLeft = Math.max(0, timer.dueTs - now);
+      // Update UI
+      els.countdown.textContent = fmt(Math.ceil(msLeft/1000));
+      els.nextIn.textContent = fmt(Math.ceil(msLeft/1000));
+      ringProgress(msLeft, totalMs);
+
+      if(msLeft <= 0){
+        // Time to treat
+        doTreat("auto");
+      }else{
+        tick(totalMs);
+      }
+    });
+  }
+
+  function doTreat(source){
+    const cfg = grabCfg();
+    timer.given += 1;
+    els.given.textContent = String(timer.given);
+    beep(); vib(60);
+    showNote("Treat time!", `Source: ${source === 'auto' ? 'Timer' : 'Manual'}`);
+
+    // Log
+    logTreat(timer.given, timer.currentInterval, cfg.mode);
+
+    if(timer.given >= timer.target){
+      finish("Target reached");
+      return;
+    }
+    // Compute next interval
+    timer.currentInterval = computeNextInterval(cfg, timer.currentInterval);
+    els.nowInterval.textContent = String(timer.currentInterval);
+    els.countdown.textContent = fmt(timer.currentInterval);
+    els.nextIn.textContent = fmt(timer.currentInterval);
+    ringProgress(timer.currentInterval*1000, timer.currentInterval*1000);
+    scheduleNext(timer.currentInterval);
+  }
+
+  function skipInterval(){
+    const cfg = grabCfg();
+    // Don't count as a treat, just reschedule the next one (use current strategy to compute next)
+    timer.currentInterval = computeNextInterval(cfg, timer.currentInterval);
+    els.nowInterval.textContent = String(timer.currentInterval);
+    els.countdown.textContent = fmt(timer.currentInterval);
+    els.nextIn.textContent = fmt(timer.currentInterval);
+    ringProgress(timer.currentInterval*1000, timer.currentInterval*1000);
+    scheduleNext(timer.currentInterval);
+  }
+
+  function pause(){
+    if(!timer.running || timer.paused) return;
+    timer.paused = true;
+    cancelAnimationFrame(timer.tickHandle);
+    setControls(true, true);
+  }
+
+  function resume(){
+    if(!timer.running || !timer.paused) return;
+    timer.paused = false;
+    // Re-schedule with remaining time
+    const remaining = parseCountdownToSec(els.countdown.textContent);
+    scheduleNext(remaining);
+    setControls(true, false);
+  }
+
+  function parseCountdownToSec(text){
+    const [m,s] = text.split(':').map(n => parseInt(n,10)||0);
+    return m*60+s;
+  }
+
+  function finish(reason){
+    cancelAnimationFrame(timer.tickHandle);
+    timer.running = false; timer.paused = false;
+    setControls(false, false);
+    els.nextIn.textContent = '—';
+    els.nowInterval.textContent = '—';
+    showNote("Session finished", reason || "");
+  }
+
+  function reset(){
+    cancelAnimationFrame(timer.tickHandle);
+    timer.running = false; timer.paused = false;
+    els.countdown.textContent = '00:00';
+    els.nextIn.textContent = '—';
+    els.nowInterval.textContent = '—';
+    els.given.textContent = '0';
+    ringProgress(0, 1);
+    setControls(false, false);
+  }
+
+  // Events
+  els.mode.addEventListener('change', toggleVariableUI);
+  document.querySelectorAll('#cfg input, #cfg select').forEach(el => {
+    el.addEventListener('change', saveCfg);
+    el.addEventListener('input', (e) => {
+      // live show target
+      if(e.target.id === 'sessionTreats') els.target.textContent = e.target.value || '0';
+    });
+  });
+
+  els.start.addEventListener('click', start);
+  els.pause.addEventListener('click', pause);
+  els.resume.addEventListener('click', resume);
+  els.reset.addEventListener('click', reset);
+  els.treatNow.addEventListener('click', () => doTreat("manual"));
+  els.skip.addEventListener('click', skipInterval);
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if(e.target && ['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
+    if(e.code === 'Space'){ e.preventDefault(); (timer.running ? (timer.paused?resume():pause()) : start()); }
+    if(e.key.toLowerCase() === 't'){ e.preventDefault(); if(timer.running) doTreat("manual"); }
+  });
+
+  // Init
+  loadCfg();
+})();
+</script>
+</body>
+</html>
+
